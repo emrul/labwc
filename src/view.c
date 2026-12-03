@@ -186,6 +186,10 @@ view_matches_query(struct view *view, struct view_query *query)
 		return false;
 	}
 
+	if (!query_tristate_match(query->fullscreen, view->fullscreen)) {
+		return false;
+	}
+
 	if (query->tiled == LAB_EDGE_ANY) {
 		if (!view->tiled) {
 			return false;
@@ -1234,6 +1238,11 @@ view_apply_region_geometry(struct view *view)
 			view_set_untiled(view);
 			view_apply_natural_geometry(view);
 			return;
+		}
+	} else if (view->tiled_region->output != output) {
+		struct region *region = regions_from_name(view->tiled_region->name, output);
+		if (region) {
+			view->tiled_region = region;
 		}
 	}
 
@@ -2360,7 +2369,8 @@ view_toggle_keybinds(struct view *view)
 bool
 view_inhibits_actions(struct view *view, struct wl_list *actions)
 {
-	return view && view->inhibits_keybinds && !actions_contain_toggle_keybinds(actions);
+	return view && server.active_view == view && view->inhibits_keybinds &&
+		!actions_contain_toggle_keybinds(actions);
 }
 
 void

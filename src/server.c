@@ -624,6 +624,7 @@ server_init(void)
 	 * | ---------------------------------- | -------------------------------------
 	 * | output->session_lock_tree          | session lock surfaces (e.g. swaylock)
 	 * | output->cycle_osd_tree             | window switcher's on-screen display
+	 * | output->region_drop_indicator_tree | drop indicator for regions
 	 * | server.cycle_preview_tree         | window switcher's previewed window
 	 * | server.menu_tree                  | labwc's server-side menus
 	 * | output->layer_popup_tree           | xdg popups on layer surfaces
@@ -848,10 +849,20 @@ void
 server_start(void)
 {
 	/* Add a Unix socket to the Wayland display. */
-	const char *socket = wl_display_add_socket_auto(server.wl_display);
-	if (!socket) {
-		wlr_log_errno(WLR_ERROR, "unable to open wayland socket");
-		exit(EXIT_FAILURE);
+	const char *socket = NULL;
+	if (server.socket_name) {
+		if (wl_display_add_socket(server.wl_display, server.socket_name) < 0) {
+			wlr_log_errno(WLR_ERROR, "unable to open wayland socket '%s'",
+				server.socket_name);
+			exit(EXIT_FAILURE);
+		}
+		socket = server.socket_name;
+	} else {
+		socket = wl_display_add_socket_auto(server.wl_display);
+		if (!socket) {
+			wlr_log_errno(WLR_ERROR, "unable to open wayland socket");
+			exit(EXIT_FAILURE);
+		}
 	}
 
 	/*
