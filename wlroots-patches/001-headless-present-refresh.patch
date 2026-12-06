@@ -1,0 +1,19 @@
+diff --git a/backend/headless/output.c b/backend/headless/output.c
+index a4cdb17..3f1fd15 100644
+--- a/backend/headless/output.c
++++ b/backend/headless/output.c
+@@ -70,6 +70,14 @@ static bool output_commit(struct wlr_output *wlr_output,
+ 		struct wlr_output_event_present present_event = {
+ 			.commit_seq = wlr_output->commit_seq + 1,
+ 			.presented = true,
++			// The headless output presents on its own frame_delay timer: report
++			// that cadence to wp_presentation clients instead of leaving the
++			// refresh zero. Chromium converts the feedback refresh directly
++			// into a frame interval with no zero fallback, so a missing
++			// refresh breaks its frame scheduling (dropped video frames).
++			// Nanoseconds per frame, the same convention as the DRM backend's
++			// mhz_to_nsec() fill; frame_delay tracks the live custom mode.
++			.refresh = (uint32_t)(output->frame_delay * 1000),
+ 		};
+ 		output_defer_present(wlr_output, present_event);
+ 
