@@ -12,8 +12,9 @@ index a4cdb17..3f1fd15 100644
 +			// into a frame interval with no zero fallback, so a missing
 +			// refresh breaks its frame scheduling (dropped video frames).
 +			// Nanoseconds per frame, the same convention as the DRM backend's
-+			// mhz_to_nsec() fill; frame_delay tracks the live custom mode.
-+			.refresh = (uint32_t)(output->frame_delay * 1000),
++			// mhz_to_nsec() fill. frame_delay is MILLISECONDS per frame
++			// (1000000 / refresh_mhz), so the conversion is ms -> ns.
++			.refresh = (uint32_t)(output->frame_delay * 1000000),
  		};
  		output_defer_present(wlr_output, present_event);
  
