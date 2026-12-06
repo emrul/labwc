@@ -236,20 +236,11 @@ so there is no DRM/VT path.
 
 ## wlroots patch set
 
-Until now the container consumed Ubuntu's packaged `libwlroots-0.19` verbatim, so
-there was no patch set. That changes with the headless presentation-refresh fix:
-
-| Patch | What | Where |
-|---|---|---|
-| `wlroots-patches/001-headless-present-refresh.patch` | The headless backend's `output_commit` fills the wp_presentation refresh (nanoseconds per frame from `frame_delay`, the live custom mode) instead of leaving it zero. Chromium converts the feedback refresh directly into a frame interval with no zero fallback, so a zero refresh breaks its video frame scheduling (measured: 3/72 frames of a 12 fps clip dropped on labwc headless; Xvnc/Xorg fill real refresh values and play 72/72). The same convention as the DRM backend's `mhz_to_nsec()` fill. | `backend/headless/output.c`, applies to the pinned wlroots 0.19 |
-
-Carrying the patch in the CONTAINER (the customer image) is a patch line on the
-Nix derivation: `container/flake.nix` pins `pkgs.wlroots_0_20` beside the labwc
-fork's `portal-labwc-v0.20.4001` tag, so the same hunk rides `wlroots_0_20.override`
-(the closure ships wlroots 0.20.2; `frame_delay` is milliseconds there as in 0.19,
-so the conversion is ms -> ns, `frame_delay * 1000000`). The desktop packaging
-still rides the distro's wlroots until the fix is upstream; on a pin bump the patch
-is re-checked and, once accepted upstream, dropped.
+The wlroots patch ledger lives in its own fork now: **github.com/emrul/wlroots**
+(public, the `portal` branch from the 0.20.2 tag, one commit per patch, with
+`PORTAL_PATCHES.md` recording the why, the measured evidence and the upstream
+status). The container's `container/flake.nix` pins that fork's commit beside the
+labwc pin; nothing wlroots-related is patched here.
 
 ## Self-built wlroots escape hatch
 
