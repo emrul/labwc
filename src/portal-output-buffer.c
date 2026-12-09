@@ -11,7 +11,6 @@
 #include <wlr/types/wlr_buffer.h>
 #include <wlr/types/wlr_output.h>
 #include <wlr/util/log.h>
-#include "common/macros.h"
 #include "common/mem.h"
 #include "labwc.h"
 #include "portal-output-buffer.h"
@@ -43,11 +42,13 @@
  */
 #define MAX_CAPTURE_SLOTS 2
 
-/* Layouts lent to clients, in the order the swapchain prefers them. */
-static const uint64_t lendable_modifiers[] = {
-	I915_FORMAT_MOD_Y_TILED_GEN12_RC_CCS,
-	I915_FORMAT_MOD_Y_TILED,
-};
+/*
+ * The only layout the swapchain is pinned to: Intel Y-tiled render
+ * compression without the clear-colour plane, the layout measured on
+ * the iHD encoder.  Other layouts are lent only where the renderer
+ * chose them unasked.
+ */
+#define PINNED_MODIFIER I915_FORMAT_MOD_Y_TILED_GEN12_RC_CCS
 
 struct capture_frame {
 	struct wl_resource *resource;
@@ -499,10 +500,15 @@ swapchain_passes_test(struct wlr_output *output,
  * wlroots picks the primary swapchain from every modifier the renderer
  * can draw, and on Intel the allocator then takes render compression
  * with a clear-colour plane, which the iHD encoder cannot import.  Pin
- * a headless output's swapchain to the first lendable modifier on that
- * list.  The swapchain stays output->swapchain, so wlroots still
- * reuses it while the size and format hold, and replaces it on a mode
- * change; this then pins the replacement on the next frame.
+ * a headless output's swapchain to PINNED_MODIFIER where the renderer
+ * offers it, and leave it untouched elsewhere (a lease then answers
+ * unavailable unless the default happens to be lendable).  The
+ * swapchain stays output->swapchain, so wlroots still reuses it while
+ * the size and format hold, and replaces it on a mode change; this then
+ * pins the replacement on the next frame.
+ *
+ * The outcome is logged at WLR_INFO, as the other portal modules log
+ * their one-time setup: it is a fact, not a fault.
  */
 void
 portal_output_buffer_prepare_swapchain(struct wlr_output *output,
@@ -524,33 +530,32 @@ portal_output_buffer_prepare_swapchain(struct wlr_output *output,
 	if (watch->unpinnable == current) {
 		return;
 	}
-	for (size_t i = 0; i < ARRAY_SIZE(lendable_modifiers); i++) {
-		uint64_t modifier = lendable_modifiers[i];
-		if (!format_has(&current->format, modifier)) {
-			continue;
-		}
-		struct wlr_drm_format pinned = {
-			.format = current->format.format,
-			.len = 1,
-			.capacity = 1,
-			.modifiers = &modifier,
-		};
-		struct wlr_swapchain *swapchain = wlr_swapchain_create(
-			output->allocator, current->width, current->height,
-			&pinned);
-		if (!swapchain) {
-			continue;
-		}
-		if (!swapchain_passes_test(output, swapchain, state)) {
-			wlr_swapchain_destroy(swapchain);
-			continue;
-		}
-		wlr_log(WLR_INFO, "output %s: primary swapchain pinned to "
-			"XRGB8888 modifier 0x%016llx for portal capture",
-			output->name, (unsigned long long)modifier);
-		wlr_swapchain_destroy(output->swapchain);
-		output->swapchain = swapchain;
+	watch->unpinnable = current;
+	uint64_t modifier = PINNED_MODIFIER;
+	if (!format_has(&current->format, modifier)) {
+		wlr_log(WLR_INFO, "output %s: the renderer offers no Intel "
+			"RC_CCS layout; primary swapchain left as chosen",
+			output->name);
 		return;
 	}
-	watch->unpinnable = current;
+	struct wlr_drm_format pinned = {
+		.format = current->format.format,
+		.len = 1,
+		.capacity = 1,
+		.modifiers = &modifier,
+	};
+	struct wlr_swapchain *swapchain = wlr_swapchain_create(
+		output->allocator, current->width, current->height, &pinned);
+	if (!swapchain || !swapchain_passes_test(output, swapchain, state)) {
+		wlr_swapchain_destroy(swapchain);
+		wlr_log(WLR_INFO, "output %s: an RC_CCS swapchain failed; "
+			"primary swapchain left as chosen", output->name);
+		return;
+	}
+	wlr_log(WLR_INFO, "output %s: primary swapchain pinned to XRGB8888 "
+		"modifier 0x%016llx for portal capture", output->name,
+		(unsigned long long)modifier);
+	watch->unpinnable = NULL;
+	wlr_swapchain_destroy(output->swapchain);
+	output->swapchain = swapchain;
 }
