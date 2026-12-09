@@ -55,16 +55,17 @@ for Portal.
 |---|---|
 | Upstream base | `0.20.3` |
 | Integration branch | `upgrade/labwc-v0.20.3` |
-| Pinned commit | `1e165c8613085327d47569cfbea6556f5b0e3963` (the packaging commit) |
-| Version | `0.20.4005` |
-| Tag | None yet. `portal-labwc-v0.20.4005` is created only after the consumer trial passes against `1e165c8613`; until then the last tried release is `0.20.4004` |
+| Pinned commit | `3b73d47ad39433084a8642d3dc2723bbf20d6f21` (the packaging commit) |
+| Version | `0.20.4006` |
+| Tag | None yet. `portal-labwc-v0.20.4006` is created only after the consumer trial passes against `3b73d47ad3`; until then the last tried release is `0.20.4004` |
 | Consumer | `container/flake.nix` in Portal Desktop (`labwc-portal`, built against the Portal wlroots fork, `wlroots-headless` in that flake: upstream 0.20.2 plus its WLR patches; P20 and P23 rely on its swapchain internals) |
 
 The integration line is upstream `0.20.3`, then LABWC-P01..P19 in ID order, each a `cherry-pick -x`
 of its topic, then the packaging commit `78f2145735` (`0.20.4001`), then LABWC-P20..P23, the
 packaging commit `9b26204e24` (`0.20.4002`), LABWC-P24, the packaging commit `49177a0dad`
-(`0.20.4003`), LABWC-P25, the packaging commit `f73aeb88f1` (`0.20.4004`), LABWC-P26, and last
-the packaging commit `1e165c8613`, which sets labwc's meson version to `0.20.4005`. Packaging commits are kept
+(`0.20.4003`), LABWC-P25, the packaging commit `f73aeb88f1` (`0.20.4004`), LABWC-P26, the packaging
+commit `1e165c8613` (`0.20.4005`), LABWC-P27, and last the packaging commit `3b73d47ad3`, which sets
+labwc's meson version to `0.20.4006`. Packaging commits are kept
 separate from the patches, as fory does. nixpkgs' version check and `labwc --version`
 then name the Portal build.
 
@@ -76,6 +77,7 @@ then name the Portal build.
 | `0.20.4002` | `9b26204e241f09e8fe77ea50469d21b60ac3a394` | None | Never tried: superseded by `0.20.4003` before its trial, for the modeset fault P24 fixes |
 | `0.20.4003` | `49177a0dad6652ee56a05b49326e7efefca1f434` | None | Built on Linbox, never tried in the image: superseded by `0.20.4004` after review, for the unmeasured Y-tiled pin P25 removes |
 | `0.20.4004` | `f73aeb88f161531863aabb36b16b85bcebd81fe2` | `portal-labwc-v0.20.4004` (annotated) | Passed on 9 December 2026 on K2 with Portal `a6f77b191`: the output-buffer lease on Intel RC_CCS, an AV1-floor round trip, bounded busy retirement to DMA-BUF screencopy, modesets with a request parked, a forced key and a four-session comparison |
+| `0.20.4005` | `1e165c8613085327d47569cfbea6556f5b0e3963` | None | Tried on K2 on 9 December 2026 with Portal `06dc37392`: the desktop stayed below Chrome and focus held across modesets, but the desktop window kept its 1600 × 869 size after the return to 1920 × 1080; superseded by `0.20.4006` for the P27 fix |
 
 ## Patches
 
@@ -107,6 +109,7 @@ then name the Portal build.
 | LABWC-P24 | `fix/portal-output-buffer-modeset` | the line below it | `f3293c9296` | `4d9f6542ac` | Fix for P20: a request parked across a modeset ignores the modeset commit, whose buffer is the empty one wlroots attaches from the default (unpinned) swapchain, and completes on the first render at the new mode. Before it, a resize answered the host with a black picture or, on Intel, `unavailable`. |
 | LABWC-P25 | `fix/portal-output-buffer-rc-ccs-only` | the line below it | `7561b388c7` | `e1f231167a` | Fix for P20: the swapchain pin takes only Intel RC_CCS, the measured layout, and leaves the swapchain untouched where the renderer offers none (a lease there answers `unavailable`). Drops P20's unmeasured plain Y-tiled fallback, which would have changed rendering on Intel before Gen12. Logs the outcome once per swapchain at `WLR_INFO`. |
 | LABWC-P26 | `hook/xwayland-desktop-bottom` | the line below it | `3f08910dfa` | `2d0ae152b0` | Hook: an X11 window of type `_NET_WM_WINDOW_TYPE_DESKTOP` goes to the always-on-bottom view layer (the `ToggleAlwaysOnBottom` layer) at map and on a window-type change, is not focused or raised by its map or its activation requests, and gets no server-side decoration. Pointer input is unchanged, so desktop icons and menus still work. Before it, an output modeset raised XFCE's wallpaper window (`xfdesktop` under Xwayland) over the full-screen application and gave it keyboard focus. Upstream labwc had no desktop-type handling as of December 2026. |
+| LABWC-P27 | `fix/xwayland-desktop-cover-layout` | the line below it | `05f3dabdfc` | `ee558eeb86` | Fix for P26: an X11 desktop window covers the whole layout (the X11 root, panels included) on every layout change, configure request and re-map, with no usable-area clamp and no last placement. Before it, a desktop window mapped at a smaller mode kept that size (clamped below the panel) after the output grew, leaving black margins. |
 
 Three earlier commits on `portal-0.20` only edited `PORTAL_PATCHES.md`. They are not patches and
 are not carried.
