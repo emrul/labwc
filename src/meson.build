@@ -37,6 +37,7 @@ labwc_sources = files(
   'portal-toplevel-positioning.c',
   'portal-cursor-shape.c',
   'portal-virtual-touch.c',
+  'portal-output-buffer.c',
   'portal-csd-margin.c',
 )
 

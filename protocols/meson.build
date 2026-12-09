@@ -20,6 +20,7 @@ server_protocols = [
 	'portal-toplevel-positioning-v1.xml',
 	'portal-cursor-shape-v1.xml',
 	'portal-virtual-touch-v1.xml',
+	'portal-output-buffer-v1.xml',
 ]
 
 server_protos_src = []
