@@ -1758,6 +1758,22 @@ void
 view_adjust_for_layout_change(struct view *view)
 {
 	assert(view);
+	/*
+	 * An X11 desktop window is the background of the X11 root, so it
+	 * covers the whole layout, panels included, whatever size it had
+	 * before: no usable-area clamp and no last placement, as X11
+	 * window managers keep it.
+	 */
+	struct wlr_box layout;
+	wlr_output_layout_get_box(server.output_layout, NULL, &layout);
+	if (!wlr_box_empty(&layout)
+			&& view_contains_window_type(view, LAB_WINDOW_TYPE_DESKTOP)) {
+		view->adjusting_for_layout_change = true;
+		view_move_resize(view, layout);
+		view_update_outputs(view);
+		view->adjusting_for_layout_change = false;
+		return;
+	}
 	if (wlr_box_empty(&view->last_placement.layout_geo)) {
 		/* Not using assert() just in case */
 		wlr_log(WLR_ERROR, "view has no last placement info");

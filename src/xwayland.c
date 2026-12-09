@@ -486,7 +486,10 @@ handle_request_configure(struct wl_listener *listener, void *data)
 	bool ignore_configure_requests = window_rules_get_property(
 		view, "ignoreConfigureRequest") == LAB_PROP_TRUE;
 
-	if (view_is_floating(view) && !ignore_configure_requests) {
+	if (xwayland_view_contains_window_type(view, LAB_WINDOW_TYPE_DESKTOP)) {
+		/* A desktop window covers the layout, not what it asks */
+		view_adjust_for_layout_change(view);
+	} else if (view_is_floating(view) && !ignore_configure_requests) {
 		/* Honor client configure requests for floating views */
 		struct wlr_box box = {.x = event->x, .y = event->y,
 			.width = event->width, .height = event->height};
@@ -859,6 +862,11 @@ handle_map(struct wl_listener *listener, void *data)
 	}
 
 	keep_desktop_window_at_bottom(view);
+	if (view->been_mapped && xwayland_view_contains_window_type(view,
+			LAB_WINDOW_TYPE_DESKTOP)) {
+		/* A re-mapped desktop window covers the current layout */
+		view_adjust_for_layout_change(view);
+	}
 	view_impl_map(view);
 	view->been_mapped = true;
 }
