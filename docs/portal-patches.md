@@ -2,9 +2,10 @@
 
 This repository is Portal Desktop's fork of [labwc/labwc](https://github.com/labwc/labwc). Portal
 carries the patches listed below, which let a remote-desktop host running inside a container
-session observe and drive the compositor: cursor shapes, window geometry, damage, content type
-and virtual touch. Everything else tracks upstream verbatim. Upstream maintainers are welcome to
-incorporate any of them, in whole or in part, at their discretion. The fork is meant to shrink:
+session observe and drive the compositor: cursor shapes, window geometry, damage, content type,
+virtual touch, and a no-copy lease of the rendered output buffer. Everything else tracks upstream
+verbatim. Upstream maintainers are welcome to incorporate any of them, in whole or in part, at
+their discretion. The fork is meant to shrink:
 patches are expected to graduate upstream, not accumulate.
 
 This follows the patch-ledger model of Aster's forks (salvo, iroh, fory), with the names changed
@@ -53,15 +54,22 @@ for Portal.
 |---|---|
 | Upstream base | `0.20.3` |
 | Integration branch | `upgrade/labwc-v0.20.3` |
-| Pinned commit | `78f21457352a23c5165d235611fe46bfeab8f3bb` (the packaging commit) |
-| Version | `0.20.4001` |
-| Tag | `portal-labwc-v0.20.4001` (annotated) → `78f2145735`. Consumer trial passed on 10 November 2026: the Ubuntu 26.04 session image, with German keys, cursor shapes and native touch |
+| Pinned commit | `9b26204e241f09e8fe77ea50469d21b60ac3a394` (the packaging commit). **Pending the consumer trial**: the image that runs this commit is not yet tried |
+| Version | `0.20.4002` |
+| Tag | None yet. `portal-labwc-v0.20.4002` is created only after the consumer trial passes against `9b26204e24` |
 | Consumer | `container/flake.nix` in Portal Desktop (`labwc-portal`, built against wlroots 0.20 from the catalog's nixpkgs pin) |
 
 The integration line is upstream `0.20.3`, then LABWC-P01..P19 in ID order, each a `cherry-pick -x`
-of its topic. Last comes the packaging commit `78f2145735`, which sets labwc's meson version to
-`0.20.4001` and is kept separate from the patches, as fory does. nixpkgs' version check and
-`labwc --version` then name the Portal build.
+of its topic, then the packaging commit `78f2145735` (`0.20.4001`), then LABWC-P20..P23, then the
+packaging commit `9b26204e24`, which sets labwc's meson version to `0.20.4002`. Packaging commits
+are kept separate from the patches, as fory does. nixpkgs' version check and `labwc --version`
+then name the Portal build.
+
+### Earlier releases on this branch
+
+| Version | Pinned commit | Tag | Consumer trial |
+|---|---|---|---|
+| `0.20.4001` | `78f21457352a23c5165d235611fe46bfeab8f3bb` | `portal-labwc-v0.20.4001` (annotated) | Passed on 10 November 2026: the Ubuntu 26.04 session image, with German keys, cursor shapes and native touch |
 
 ## Patches
 
@@ -86,6 +94,10 @@ of its topic. Last comes the packaging commit `78f2145735`, which sets labwc's m
 | LABWC-P17 | `hook/csd-margin-occlusion-guard` | the line below it | `97b8374bc9` | `0a591514f2` | Hook: guard CSD-margin resize with an occlusion check (uses P03). |
 | LABWC-P18 | `hook/csd-resize-grip-hitbox` | the line below it | `db642a45d4` | `bc5bf6b7ec` | Hook: keep the CSD resize-grip hit box when shadows are clipped (with P05). |
 | LABWC-P19 | `feat/portal-virtual-touch` | the line below it | `3001b40c78` | `9394c236a6` | Private `portal_virtual_touch_v1`: a client-made `wlr_touch` on the seat, driven by down/motion/up/cancel/frame, so a viewer's touchscreen reaches clients as `wl_touch`. wlroots has no virtual-touch protocol. |
+| LABWC-P20 | `feat/portal-output-buffer` | `0.20.3` | `827cbdce39` | `ea96c1dfdb` | Private `portal_output_buffer_v1`: lends the host the buffer labwc rendered for an output (DMA-BUF planes, locked until the host returns it), so VA-API imports it with no compositor blit. A request parks until damage; a client bootstraps on first use, after a mode change, and after damage it missed while it had no request parked. At most two leases per output. Also `portal_output_buffer_prepare_swapchain()`, which pins a headless output's swapchain to Intel Y-tiled render compression (iHD cannot import the clear-colour variant wlroots' allocator picks). Replaces Portal's two benchmark `LD_PRELOAD` shims. |
+| LABWC-P21 | `hook/portal-output-buffer-meson` | the line below it | `a843ccbf02` | `4a104e3037` | Hook: the output-buffer source and protocol XML in meson. |
+| LABWC-P22 | `hook/portal-output-buffer-init` | the line below it | `3027f8f89f` | `06a3832964` | Hook: create the output-buffer manager in `server_init()`. |
+| LABWC-P23 | `hook/portal-output-buffer-swapchain` | the line below it | `7f8aed1747` | `9b2e910ecd` | Hook: `lab_wlr_scene_output_commit()` calls the swapchain pin (P20) before `wlr_scene_output_build_state()`. |
 
 Three earlier commits on `portal-0.20` only edited `PORTAL_PATCHES.md`. They are not patches and
 are not carried.
