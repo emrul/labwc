@@ -318,6 +318,16 @@ handle_frame_commit(struct wl_listener *listener, void *data)
 {
 	struct capture_frame *frame = wl_container_of(listener, frame, commit);
 	const struct wlr_output_event_commit *event = data;
+	uint32_t reconfigured = WLR_OUTPUT_STATE_MODE | WLR_OUTPUT_STATE_ENABLED;
+	if (event->state->committed & reconfigured) {
+		/*
+		 * A modeset carries an empty buffer from the default
+		 * swapchain, not a picture.  The request waits for the
+		 * first render at the new mode instead, damaged or not.
+		 */
+		frame->initial = true;
+		return;
+	}
 	if (!commit_has_buffer(event)) {
 		return;
 	}
