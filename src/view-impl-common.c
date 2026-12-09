@@ -11,8 +11,15 @@ view_impl_map(struct view *view)
 {
 	view_update_visibility(view);
 
-	/* Leave minimized, if minimized before map */
-	if (!view->minimized) {
+	/*
+	 * Leave minimized, if minimized before map. A desktop window
+	 * (the wallpaper) never takes focus or raises itself by mapping;
+	 * it is focused by a click like any other view.
+	 */
+	bool desktop_window = view->impl->contains_window_type
+		&& view->impl->contains_window_type(view,
+			LAB_WINDOW_TYPE_DESKTOP);
+	if (!view->minimized && !desktop_window) {
 		desktop_focus_view(view, /* raise */ true);
 	}
 

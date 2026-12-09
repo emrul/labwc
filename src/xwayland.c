@@ -213,6 +213,11 @@ want_deco(struct wlr_xwayland_surface *xwayland_surface)
 		break;
 	}
 
+	/* A desktop window is the background, not a window to decorate */
+	if (xwayland_view_contains_window_type(view, LAB_WINDOW_TYPE_DESKTOP)) {
+		return false;
+	}
+
 	return xwayland_surface->decorations ==
 		WLR_XWAYLAND_SURFACE_DECORATIONS_ALL;
 }
@@ -526,6 +531,12 @@ handle_request_activate(struct wl_listener *listener, void *data)
 		return;
 	}
 
+	/* A desktop window must not raise or focus itself over the views */
+	if (xwayland_view_contains_window_type(view, LAB_WINDOW_TYPE_DESKTOP)) {
+		wlr_log(WLR_DEBUG, "Ignoring focus request from a desktop window");
+		return;
+	}
+
 	desktop_focus_view(view, /*raise*/ true);
 }
 
@@ -621,10 +632,25 @@ handle_set_decorations(struct wl_listener *listener, void *data)
 	}
 }
 
+/*
+ * Keep an X11 desktop window (_NET_WM_WINDOW_TYPE_DESKTOP, e.g. the
+ * wallpaper window of xfdesktop or pcmanfm) in the always-on-bottom
+ * layer, below every normal view, as X11 window managers do.
+ */
+static void
+keep_desktop_window_at_bottom(struct view *view)
+{
+	if (xwayland_view_contains_window_type(view, LAB_WINDOW_TYPE_DESKTOP)) {
+		view_set_layer(view, VIEW_LAYER_ALWAYS_ON_BOTTOM);
+	}
+}
+
 static void
 handle_set_window_type(struct wl_listener *listener, void *data)
 {
-	/* Intentionally left blank */
+	struct xwayland_view *xwayland_view =
+		wl_container_of(listener, xwayland_view, set_window_type);
+	keep_desktop_window_at_bottom(&xwayland_view->base);
 }
 
 static void
@@ -826,9 +852,13 @@ handle_map(struct wl_listener *listener, void *data)
 	 */
 	if (xwayland_view->focused_before_map) {
 		xwayland_view->focused_before_map = false;
-		seat_focus_surface(&server.seat, view->surface);
+		if (!xwayland_view_contains_window_type(view,
+				LAB_WINDOW_TYPE_DESKTOP)) {
+			seat_focus_surface(&server.seat, view->surface);
+		}
 	}
 
+	keep_desktop_window_at_bottom(view);
 	view_impl_map(view);
 	view->been_mapped = true;
 }
