@@ -1,0 +1,71 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<protocol name="portal_output_buffer_v1">
+  <copyright>
+    Copyright © 2026 Portal Desktop contributors
+
+    Permission to use, copy, modify, distribute, and sell this
+    software and its documentation for any purpose is hereby granted
+    without fee, provided that the above copyright notice appear in
+    all copies and that both that copyright notice and this permission
+    notice appear in supporting documentation, and that the name of
+    the copyright holders not be used in advertising or publicity
+    pertaining to distribution of the software without specific,
+    written prior permission.  The copyright holders make no
+    representations about the suitability of this software for any
+    purpose.  It is provided "as is" without express or implied
+    warranty.
+  </copyright>
+  <interface name="portal_output_buffer_manager_v1" version="2">
+    <description summary="borrow a rendered output buffer">
+      Lend a remote-desktop host the buffer the compositor rendered for an
+      output, so the host's encoder reads it without a copy. The compositor
+      owns the rendering buffer and does not write to it again while the
+      client holds the frame object. The client can capture only a complete,
+      untransformed output.
+
+      A capture request completes on the next commit that carries new damage.
+      A client's first request for an output (and its first after a mode
+      change, or after it missed damage while it had no request outstanding)
+      completes on the next commit, damaged or not, and asks for one.
+    </description>
+    <request name="capture">
+      <arg name="frame" type="new_id" interface="portal_output_buffer_frame_v1"/>
+      <arg name="output" type="object" interface="wl_output"/>
+    </request>
+  </interface>
+  <interface name="portal_output_buffer_frame_v1" version="2">
+    <request name="destroy" type="destructor">
+      <description summary="return the rendering buffer">
+        Call after all consumers have finished reading the buffer, or to cancel
+        a pending request. Keeping the file descriptor alone does not keep the
+        rendered image intact after this request.
+      </description>
+    </request>
+    <event name="ready">
+      <arg name="fd" type="fd"/>
+      <arg name="width" type="uint"/>
+      <arg name="height" type="uint"/>
+      <arg name="format" type="uint" summary="DRM fourcc"/>
+      <arg name="modifier_hi" type="uint"/>
+      <arg name="modifier_lo" type="uint"/>
+      <arg name="stride" type="uint"/>
+      <arg name="offset" type="uint"/>
+    </event>
+    <event name="busy">
+      <description summary="all of this output's capture slots are occupied"/>
+    </event>
+    <event name="unavailable">
+      <description summary="the output cannot deliver a compatible buffer"/>
+    </event>
+    <event name="plane" since="2">
+      <description summary="an additional DMA-BUF plane">
+        Zero to three planes follow plane zero in ascending order. This event
+        is sent before ready, which carries plane zero and the image modifier.
+        Plane FDs may refer to the same DMA-BUF object.
+      </description>
+      <arg name="fd" type="fd"/>
+      <arg name="stride" type="uint"/>
+      <arg name="offset" type="uint"/>
+    </event>
+  </interface>
+</protocol>
