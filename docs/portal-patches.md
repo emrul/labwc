@@ -55,9 +55,9 @@ for Portal.
 |---|---|
 | Upstream base | `0.20.3` |
 | Integration branch | `upgrade/labwc-v0.20.3` |
-| Pinned commit | `f73aeb88f161531863aabb36b16b85bcebd81fe2` (the packaging commit). **Pending the consumer trial**: the image that runs this commit is not yet tried |
+| Pinned commit | `f73aeb88f161531863aabb36b16b85bcebd81fe2` (the packaging commit) |
 | Version | `0.20.4004` |
-| Tag | None yet. `portal-labwc-v0.20.4004` is created only after the consumer trial passes against `f73aeb88f1` |
+| Tag | `portal-labwc-v0.20.4004` (annotated) → `f73aeb88f1`. Consumer trial passed on 9 December 2026 on K2 with Portal `a6f77b191`: the output-buffer lease on Intel RC_CCS, an AV1-floor round trip, bounded busy retirement to DMA-BUF screencopy, modesets with a request parked, a forced key and a four-session comparison |
 | Consumer | `container/flake.nix` in Portal Desktop (`labwc-portal`, built against the Portal wlroots fork, `wlroots-headless` in that flake: upstream 0.20.2 plus its WLR patches; P20 and P23 rely on its swapchain internals) |
 
 The integration line is upstream `0.20.3`, then LABWC-P01..P19 in ID order, each a `cherry-pick -x`
