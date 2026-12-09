@@ -57,7 +57,7 @@ for Portal.
 | Integration branch | `upgrade/labwc-v0.20.3` |
 | Pinned commit | `3b73d47ad39433084a8642d3dc2723bbf20d6f21` (the packaging commit) |
 | Version | `0.20.4006` |
-| Tag | None yet. `portal-labwc-v0.20.4006` is created only after the consumer trial passes against `3b73d47ad3`; until then the last tried release is `0.20.4004` |
+| Tag | `portal-labwc-v0.20.4006` (annotated). Consumer trial passed on 9 December 2026 on K2 with Portal `2297645f3`: the X11 desktop window stayed below Chrome and covered the layout after 1920 → 1600 → 1920 modesets, focus and typing held, the lease on Intel RC_CCS showed no green frame with one HEVC recreation per resize, an AV1-floor round trip, and a four-session comparison against `d4f468828`. The one partly black first frame after a resize up is the compositor's own output for newly exposed area: byte-identical on DMA-BUF screencopy and on `0.20.4004` |
 | Consumer | `container/flake.nix` in Portal Desktop (`labwc-portal`, built against the Portal wlroots fork, `wlroots-headless` in that flake: upstream 0.20.2 plus its WLR patches; P20 and P23 rely on its swapchain internals) |
 
 The integration line is upstream `0.20.3`, then LABWC-P01..P19 in ID order, each a `cherry-pick -x`
@@ -77,7 +77,7 @@ then name the Portal build.
 | `0.20.4002` | `9b26204e241f09e8fe77ea50469d21b60ac3a394` | None | Never tried: superseded by `0.20.4003` before its trial, for the modeset fault P24 fixes |
 | `0.20.4003` | `49177a0dad6652ee56a05b49326e7efefca1f434` | None | Built on Linbox, never tried in the image: superseded by `0.20.4004` after review, for the unmeasured Y-tiled pin P25 removes |
 | `0.20.4004` | `f73aeb88f161531863aabb36b16b85bcebd81fe2` | `portal-labwc-v0.20.4004` (annotated) | Passed on 9 December 2026 on K2 with Portal `a6f77b191`: the output-buffer lease on Intel RC_CCS, an AV1-floor round trip, bounded busy retirement to DMA-BUF screencopy, modesets with a request parked, a forced key and a four-session comparison |
-| `0.20.4005` | `1e165c8613085327d47569cfbea6556f5b0e3963` | None | Tried on K2 on 9 December 2026 with Portal `06dc37392`: the desktop stayed below Chrome and focus held across modesets, but the desktop window kept its 1600 × 869 size after the return to 1920 × 1080; superseded by `0.20.4006` for the P27 fix |
+| `0.20.4005` | `1e165c8613085327d47569cfbea6556f5b0e3963` | None (superseded, never tagged) | Tried on K2 on 9 December 2026 with Portal `06dc37392`: the desktop stayed below Chrome and focus held across modesets, but the desktop window kept its 1600 × 869 size after the return to 1920 × 1080; superseded by `0.20.4006` for the P27 fix |
 
 ## Patches
 
