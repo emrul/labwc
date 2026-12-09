@@ -54,15 +54,16 @@ for Portal.
 |---|---|
 | Upstream base | `0.20.3` |
 | Integration branch | `upgrade/labwc-v0.20.3` |
-| Pinned commit | `9b26204e241f09e8fe77ea50469d21b60ac3a394` (the packaging commit). **Pending the consumer trial**: the image that runs this commit is not yet tried |
-| Version | `0.20.4002` |
-| Tag | None yet. `portal-labwc-v0.20.4002` is created only after the consumer trial passes against `9b26204e24` |
+| Pinned commit | `49177a0dad6652ee56a05b49326e7efefca1f434` (the packaging commit). **Pending the consumer trial**: the image that runs this commit is not yet tried |
+| Version | `0.20.4003` |
+| Tag | None yet. `portal-labwc-v0.20.4003` is created only after the consumer trial passes against `49177a0dad` |
 | Consumer | `container/flake.nix` in Portal Desktop (`labwc-portal`, built against wlroots 0.20 from the catalog's nixpkgs pin) |
 
 The integration line is upstream `0.20.3`, then LABWC-P01..P19 in ID order, each a `cherry-pick -x`
-of its topic, then the packaging commit `78f2145735` (`0.20.4001`), then LABWC-P20..P23, then the
-packaging commit `9b26204e24`, which sets labwc's meson version to `0.20.4002`. Packaging commits
-are kept separate from the patches, as fory does. nixpkgs' version check and `labwc --version`
+of its topic, then the packaging commit `78f2145735` (`0.20.4001`), then LABWC-P20..P23, the
+packaging commit `9b26204e24` (`0.20.4002`), LABWC-P24, and last the packaging commit
+`49177a0dad`, which sets labwc's meson version to `0.20.4003`. Packaging commits are kept
+separate from the patches, as fory does. nixpkgs' version check and `labwc --version`
 then name the Portal build.
 
 ### Earlier releases on this branch
@@ -70,6 +71,7 @@ then name the Portal build.
 | Version | Pinned commit | Tag | Consumer trial |
 |---|---|---|---|
 | `0.20.4001` | `78f21457352a23c5165d235611fe46bfeab8f3bb` | `portal-labwc-v0.20.4001` (annotated) | Passed on 10 November 2026: the Ubuntu 26.04 session image, with German keys, cursor shapes and native touch |
+| `0.20.4002` | `9b26204e241f09e8fe77ea50469d21b60ac3a394` | None | Never tried: superseded by `0.20.4003` before its trial, for the modeset fault P24 fixes |
 
 ## Patches
 
@@ -98,6 +100,7 @@ then name the Portal build.
 | LABWC-P21 | `hook/portal-output-buffer-meson` | the line below it | `a843ccbf02` | `4a104e3037` | Hook: the output-buffer source and protocol XML in meson. |
 | LABWC-P22 | `hook/portal-output-buffer-init` | the line below it | `3027f8f89f` | `06a3832964` | Hook: create the output-buffer manager in `server_init()`. |
 | LABWC-P23 | `hook/portal-output-buffer-swapchain` | the line below it | `7f8aed1747` | `9b2e910ecd` | Hook: `lab_wlr_scene_output_commit()` calls the swapchain pin (P20) before `wlr_scene_output_build_state()`. |
+| LABWC-P24 | `fix/portal-output-buffer-modeset` | the line below it | `f3293c9296` | `4d9f6542ac` | Fix for P20: a request parked across a modeset ignores the modeset commit, whose buffer is the empty one wlroots attaches from the default (unpinned) swapchain, and completes on the first render at the new mode. Before it, a resize answered the host with a black picture or, on Intel, `unavailable`. |
 
 Three earlier commits on `portal-0.20` only edited `PORTAL_PATCHES.md`. They are not patches and
 are not carried.
