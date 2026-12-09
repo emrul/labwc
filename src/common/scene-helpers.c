@@ -8,6 +8,7 @@
 #include "common/mem.h"
 #include "magnifier.h"
 #include "output.h"
+#include "portal-output-buffer.h"
 
 struct wlr_surface *
 lab_wlr_surface_from_node(struct wlr_scene_node *node)
@@ -115,6 +116,7 @@ lab_wlr_scene_output_commit(struct wlr_scene_output *scene_output,
 		return true;
 	}
 
+	portal_output_buffer_prepare_swapchain(wlr_output, state);
 	if (!wlr_scene_output_build_state(scene_output, state, NULL)) {
 		wlr_log(WLR_ERROR, "Failed to build output state for %s",
 			wlr_output->name);
