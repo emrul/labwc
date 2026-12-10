@@ -27,6 +27,7 @@
 #include "window-rules.h"
 #include "workspaces.h"
 
+static void desktop_atoms_init(void);
 static void set_surface(struct view *view, struct wlr_surface *surface);
 static void handle_map(struct wl_listener *listener, void *data);
 static void handle_unmap(struct wl_listener *listener, void *data);
@@ -1127,6 +1128,11 @@ static void
 handle_xwm_ready(struct wl_listener *listener, void *data)
 {
 	wlr_xwayland_set_seat(server.xwayland, server.seat.wlr_seat);
+	/*
+	 * Intern the atoms and extend _NET_SUPPORTED once per XWM. These are
+	 * the only X round trips; later updates just send requests.
+	 */
+	desktop_atoms_init();
 	xwayland_update_workspaces();
 	xwayland_update_workarea();
 }
@@ -1186,6 +1192,7 @@ xwayland_server_finish(void)
 	wl_list_remove(&server.xwayland_new_surface.link);
 	wl_list_remove(&server.xwayland_server_ready.link);
 	wl_list_remove(&server.xwayland_xwm_ready.link);
+	desktop_atoms_conn = NULL;
 
 	/*
 	 * Reset server.xwayland to NULL first to prevent callbacks (like
@@ -1399,73 +1406,52 @@ static const enum desktop_atom desktop_supported[] = {
 	ATOM_NET_DESKTOP_VIEWPORT,
 };
 
-static bool
-intern_desktop_atoms(xcb_connection_t *conn, xcb_atom_t atoms[])
+/*
+ * Atoms are per X server. They are interned in handle_xwm_ready(), which
+ * runs again when a lazily started Xwayland restarts; until then (and
+ * after the XWM goes away or is replaced) xwayland_update_workspaces()
+ * does nothing.
+ */
+static xcb_atom_t desktop_atoms[DESKTOP_ATOM_COUNT];
+static xcb_connection_t *desktop_atoms_conn;
+
+static void
+desktop_atoms_init(void)
 {
+	desktop_atoms_conn = NULL;
+	xcb_connection_t *conn =
+		wlr_xwayland_get_xwm_connection(server.xwayland);
+	if (!conn) {
+		return;
+	}
+
 	xcb_intern_atom_cookie_t cookies[DESKTOP_ATOM_COUNT];
 	for (int i = 0; i < DESKTOP_ATOM_COUNT; i++) {
 		cookies[i] = xcb_intern_atom(conn, 0,
 			strlen(desktop_atom_names[i]), desktop_atom_names[i]);
 	}
-	bool ok = true;
 	for (int i = 0; i < DESKTOP_ATOM_COUNT; i++) {
 		xcb_intern_atom_reply_t *reply =
 			xcb_intern_atom_reply(conn, cookies[i], NULL);
-		if (reply) {
-			atoms[i] = reply->atom;
-			free(reply);
-		} else {
-			atoms[i] = XCB_ATOM_NONE;
-			ok = false;
+		if (!reply) {
+			wlr_log(WLR_ERROR, "failed to intern %s",
+				desktop_atom_names[i]);
+			return;
 		}
-	}
-	return ok;
-}
-
-static void
-add_net_supported(xcb_connection_t *conn, xcb_window_t root,
-		const xcb_atom_t atoms[])
-{
-	/* wlroots sets _NET_SUPPORTED when the XWM starts: append to it */
-	xcb_get_property_reply_t *reply = xcb_get_property_reply(conn,
-		xcb_get_property(conn, 0, root, atoms[ATOM_NET_SUPPORTED],
-			XCB_ATOM_ATOM, 0, 1024), NULL);
-	if (!reply) {
-		return;
-	}
-	int old_len = 0;
-	xcb_atom_t *old = NULL;
-	if (reply->format == 32 && reply->type == XCB_ATOM_ATOM) {
-		old_len = xcb_get_property_value_length(reply) / sizeof(*old);
-		old = xcb_get_property_value(reply);
+		desktop_atoms[i] = reply->atom;
+		free(reply);
 	}
 
-	xcb_atom_t *supported =
-		xmalloc((old_len + ARRAY_SIZE(desktop_supported)) * sizeof(*supported));
-	int len = old_len;
-	if (old_len > 0) {
-		memcpy(supported, old, old_len * sizeof(*supported));
-	}
+	/* wlroots sets _NET_SUPPORTED afresh at each XWM start: append */
+	xcb_window_t root = xcb_setup_roots_iterator(xcb_get_setup(conn)).data->root;
+	xcb_atom_t supported[ARRAY_SIZE(desktop_supported)];
 	for (size_t i = 0; i < ARRAY_SIZE(desktop_supported); i++) {
-		xcb_atom_t atom = atoms[desktop_supported[i]];
-		bool present = false;
-		for (int j = 0; j < old_len; j++) {
-			if (supported[j] == atom) {
-				present = true;
-				break;
-			}
-		}
-		if (!present) {
-			supported[len++] = atom;
-		}
+		supported[i] = desktop_atoms[desktop_supported[i]];
 	}
-	if (len != old_len) {
-		xcb_change_property(conn, XCB_PROP_MODE_REPLACE, root,
-			atoms[ATOM_NET_SUPPORTED], XCB_ATOM_ATOM, 32,
-			len, supported);
-	}
-	free(supported);
-	free(reply);
+	xcb_change_property(conn, XCB_PROP_MODE_APPEND, root,
+		desktop_atoms[ATOM_NET_SUPPORTED], XCB_ATOM_ATOM, 32,
+		ARRAY_SIZE(supported), supported);
+	desktop_atoms_conn = conn;
 }
 
 void
@@ -1489,12 +1475,12 @@ xwayland_update_workspaces(void)
 	if (!conn) {
 		return;
 	}
-	xcb_window_t root = xcb_setup_roots_iterator(xcb_get_setup(conn)).data->root;
-	xcb_atom_t atoms[DESKTOP_ATOM_COUNT];
-	if (!intern_desktop_atoms(conn, atoms)) {
-		wlr_log(WLR_ERROR, "failed to intern desktop atoms");
+	/* Atoms belong to the connection of the XWM that is ready */
+	if (conn != desktop_atoms_conn) {
 		return;
 	}
+	xcb_window_t root = xcb_setup_roots_iterator(xcb_get_setup(conn)).data->root;
+	const xcb_atom_t *atoms = desktop_atoms;
 
 	uint32_t count = wl_list_length(&server.workspaces.all);
 	uint32_t current = 0;
@@ -1528,7 +1514,6 @@ xwayland_update_workspaces(void)
 		MAX(0, lb.y + lb.height),
 	};
 
-	add_net_supported(conn, root, atoms);
 	xcb_change_property(conn, XCB_PROP_MODE_REPLACE, root,
 		atoms[ATOM_NET_NUMBER_OF_DESKTOPS], XCB_ATOM_CARDINAL, 32,
 		1, &count);
