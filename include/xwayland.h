@@ -80,6 +80,12 @@ void xwayland_adjust_usable_area(struct view *view,
 
 void xwayland_update_workarea(void);
 
+/*
+ * Publish the workspaces as _NET_NUMBER_OF_DESKTOPS, _NET_CURRENT_DESKTOP,
+ * _NET_DESKTOP_NAMES, _NET_DESKTOP_GEOMETRY and _NET_DESKTOP_VIEWPORT
+ */
+void xwayland_update_workspaces(void);
+
 void xwayland_flush(void);
 
 #endif /* HAVE_XWAYLAND */

@@ -3,6 +3,7 @@
 #include "xwayland.h"
 #include <assert.h>
 #include <stdlib.h>
+#include <string.h>
 #include <wlr/types/wlr_compositor.h>
 #include <wlr/types/wlr_output_layout.h>
 #include <wlr/types/wlr_scene.h>
@@ -1126,6 +1127,7 @@ static void
 handle_xwm_ready(struct wl_listener *listener, void *data)
 {
 	wlr_xwayland_set_seat(server.xwayland, server.seat.wlr_seat);
+	xwayland_update_workspaces();
 	xwayland_update_workarea();
 }
 
@@ -1348,8 +1350,9 @@ xwayland_update_workarea(void)
 	}
 
 	/*
-	 * Set _NET_WORKAREA property. We don't report virtual desktops
-	 * to XWayland, so we set only one workarea.
+	 * Set _NET_WORKAREA property. All workspaces share the same
+	 * workarea, but the property holds one entry per desktop (see
+	 * xwayland_update_workspaces()).
 	 */
 	struct wlr_box workarea = {
 		.x = workarea_left,
@@ -1357,7 +1360,194 @@ xwayland_update_workarea(void)
 		.width = workarea_right - workarea_left,
 		.height = workarea_bottom - workarea_top,
 	};
-	wlr_xwayland_set_workareas(server.xwayland, &workarea, 1);
+	size_t count = MAX(1, wl_list_length(&server.workspaces.all));
+	struct wlr_box *workareas = xmalloc(count * sizeof(*workareas));
+	for (size_t i = 0; i < count; i++) {
+		workareas[i] = workarea;
+	}
+	wlr_xwayland_set_workareas(server.xwayland, workareas, count);
+	free(workareas);
+}
+
+enum desktop_atom {
+	ATOM_NET_SUPPORTED,
+	ATOM_NET_NUMBER_OF_DESKTOPS,
+	ATOM_NET_CURRENT_DESKTOP,
+	ATOM_NET_DESKTOP_NAMES,
+	ATOM_NET_DESKTOP_GEOMETRY,
+	ATOM_NET_DESKTOP_VIEWPORT,
+	ATOM_UTF8_STRING,
+	DESKTOP_ATOM_COUNT,
+};
+
+static const char *const desktop_atom_names[DESKTOP_ATOM_COUNT] = {
+	[ATOM_NET_SUPPORTED] = "_NET_SUPPORTED",
+	[ATOM_NET_NUMBER_OF_DESKTOPS] = "_NET_NUMBER_OF_DESKTOPS",
+	[ATOM_NET_CURRENT_DESKTOP] = "_NET_CURRENT_DESKTOP",
+	[ATOM_NET_DESKTOP_NAMES] = "_NET_DESKTOP_NAMES",
+	[ATOM_NET_DESKTOP_GEOMETRY] = "_NET_DESKTOP_GEOMETRY",
+	[ATOM_NET_DESKTOP_VIEWPORT] = "_NET_DESKTOP_VIEWPORT",
+	[ATOM_UTF8_STRING] = "UTF8_STRING",
+};
+
+/* The _NET_SUPPORTED atoms that we add to the ones set by wlroots */
+static const enum desktop_atom desktop_supported[] = {
+	ATOM_NET_NUMBER_OF_DESKTOPS,
+	ATOM_NET_CURRENT_DESKTOP,
+	ATOM_NET_DESKTOP_NAMES,
+	ATOM_NET_DESKTOP_GEOMETRY,
+	ATOM_NET_DESKTOP_VIEWPORT,
+};
+
+static bool
+intern_desktop_atoms(xcb_connection_t *conn, xcb_atom_t atoms[])
+{
+	xcb_intern_atom_cookie_t cookies[DESKTOP_ATOM_COUNT];
+	for (int i = 0; i < DESKTOP_ATOM_COUNT; i++) {
+		cookies[i] = xcb_intern_atom(conn, 0,
+			strlen(desktop_atom_names[i]), desktop_atom_names[i]);
+	}
+	bool ok = true;
+	for (int i = 0; i < DESKTOP_ATOM_COUNT; i++) {
+		xcb_intern_atom_reply_t *reply =
+			xcb_intern_atom_reply(conn, cookies[i], NULL);
+		if (reply) {
+			atoms[i] = reply->atom;
+			free(reply);
+		} else {
+			atoms[i] = XCB_ATOM_NONE;
+			ok = false;
+		}
+	}
+	return ok;
+}
+
+static void
+add_net_supported(xcb_connection_t *conn, xcb_window_t root,
+		const xcb_atom_t atoms[])
+{
+	/* wlroots sets _NET_SUPPORTED when the XWM starts: append to it */
+	xcb_get_property_reply_t *reply = xcb_get_property_reply(conn,
+		xcb_get_property(conn, 0, root, atoms[ATOM_NET_SUPPORTED],
+			XCB_ATOM_ATOM, 0, 1024), NULL);
+	if (!reply) {
+		return;
+	}
+	int old_len = 0;
+	xcb_atom_t *old = NULL;
+	if (reply->format == 32 && reply->type == XCB_ATOM_ATOM) {
+		old_len = xcb_get_property_value_length(reply) / sizeof(*old);
+		old = xcb_get_property_value(reply);
+	}
+
+	xcb_atom_t *supported =
+		xmalloc((old_len + ARRAY_SIZE(desktop_supported)) * sizeof(*supported));
+	int len = old_len;
+	if (old_len > 0) {
+		memcpy(supported, old, old_len * sizeof(*supported));
+	}
+	for (size_t i = 0; i < ARRAY_SIZE(desktop_supported); i++) {
+		xcb_atom_t atom = atoms[desktop_supported[i]];
+		bool present = false;
+		for (int j = 0; j < old_len; j++) {
+			if (supported[j] == atom) {
+				present = true;
+				break;
+			}
+		}
+		if (!present) {
+			supported[len++] = atom;
+		}
+	}
+	if (len != old_len) {
+		xcb_change_property(conn, XCB_PROP_MODE_REPLACE, root,
+			atoms[ATOM_NET_SUPPORTED], XCB_ATOM_ATOM, 32,
+			len, supported);
+	}
+	free(supported);
+	free(reply);
+}
+
+void
+xwayland_update_workspaces(void)
+{
+	/*
+	 * Do nothing if called during destroy or before xwayland is ready.
+	 * This function will be called again from the ready signal handler.
+	 */
+	if (!server.xwayland || !server.xwayland->xwm) {
+		return;
+	}
+	/* Also nothing before workspaces_init() */
+	if (!server.workspaces.all.next
+			|| wl_list_empty(&server.workspaces.all)) {
+		return;
+	}
+
+	xcb_connection_t *conn =
+		wlr_xwayland_get_xwm_connection(server.xwayland);
+	if (!conn) {
+		return;
+	}
+	xcb_window_t root = xcb_setup_roots_iterator(xcb_get_setup(conn)).data->root;
+	xcb_atom_t atoms[DESKTOP_ATOM_COUNT];
+	if (!intern_desktop_atoms(conn, atoms)) {
+		wlr_log(WLR_ERROR, "failed to intern desktop atoms");
+		return;
+	}
+
+	uint32_t count = wl_list_length(&server.workspaces.all);
+	uint32_t current = 0;
+	uint32_t index = 0;
+	size_t names_len = 0;
+	struct workspace *workspace;
+	wl_list_for_each(workspace, &server.workspaces.all, link) {
+		if (workspace == server.workspaces.current) {
+			current = index;
+		}
+		names_len += strlen(workspace->name) + 1;
+		index++;
+	}
+
+	/* _NET_DESKTOP_NAMES: UTF8_STRING, each name NUL-terminated */
+	char *names = xmalloc(names_len);
+	char *pos = names;
+	wl_list_for_each(workspace, &server.workspaces.all, link) {
+		size_t len = strlen(workspace->name) + 1;
+		memcpy(pos, workspace->name, len);
+		pos += len;
+	}
+
+	/* All workspaces show the same X11 layout, so no scrolling viewport */
+	uint32_t *viewports = xzalloc(2 * count * sizeof(*viewports));
+
+	struct wlr_box lb;
+	wlr_output_layout_get_box(server.output_layout, NULL, &lb);
+	uint32_t geometry[2] = {
+		MAX(0, lb.x + lb.width),
+		MAX(0, lb.y + lb.height),
+	};
+
+	add_net_supported(conn, root, atoms);
+	xcb_change_property(conn, XCB_PROP_MODE_REPLACE, root,
+		atoms[ATOM_NET_NUMBER_OF_DESKTOPS], XCB_ATOM_CARDINAL, 32,
+		1, &count);
+	xcb_change_property(conn, XCB_PROP_MODE_REPLACE, root,
+		atoms[ATOM_NET_CURRENT_DESKTOP], XCB_ATOM_CARDINAL, 32,
+		1, &current);
+	xcb_change_property(conn, XCB_PROP_MODE_REPLACE, root,
+		atoms[ATOM_NET_DESKTOP_NAMES], atoms[ATOM_UTF8_STRING], 8,
+		names_len, names);
+	xcb_change_property(conn, XCB_PROP_MODE_REPLACE, root,
+		atoms[ATOM_NET_DESKTOP_GEOMETRY], XCB_ATOM_CARDINAL, 32,
+		2, geometry);
+	xcb_change_property(conn, XCB_PROP_MODE_REPLACE, root,
+		atoms[ATOM_NET_DESKTOP_VIEWPORT], XCB_ATOM_CARDINAL, 32,
+		2 * count, viewports);
+	xcb_flush(conn);
+
+	free(names);
+	free(viewports);
 }
 
 void

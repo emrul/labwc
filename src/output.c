@@ -1274,6 +1274,10 @@ output_update_all_usable_areas(bool layout_changed)
 	}
 	if (usable_area_changed || layout_changed) {
 #if HAVE_XWAYLAND
+		if (layout_changed) {
+			/* _NET_DESKTOP_GEOMETRY follows the layout */
+			xwayland_update_workspaces();
+		}
 		xwayland_update_workarea();
 #endif
 		desktop_arrange_all_views();

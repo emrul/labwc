@@ -24,6 +24,9 @@
 #include "show-desktop.h"
 #include "theme.h"
 #include "view.h"
+#if HAVE_XWAYLAND
+#include "xwayland.h"
+#endif
 
 #define EXT_WORKSPACES_VERSION 1
 
@@ -424,6 +427,11 @@ workspaces_init(void)
 	server.workspaces.current = initial;
 	wlr_scene_node_set_enabled(&initial->tree->node, true);
 	wlr_ext_workspace_handle_v1_set_active(initial->ext_workspace, true);
+
+	/* Nothing happens here if xwayland is not ready yet */
+#if HAVE_XWAYLAND
+	xwayland_update_workspaces();
+#endif
 }
 
 /*
@@ -496,6 +504,10 @@ workspaces_switch_to(struct workspace *target, bool update_focus)
 	desktop_update_top_layer_visibility();
 
 	wlr_ext_workspace_handle_v1_set_active(target->ext_workspace, true);
+
+#if HAVE_XWAYLAND
+	xwayland_update_workspaces();
+#endif
 
 	show_desktop_reset();
 }
@@ -590,6 +602,10 @@ workspaces_reconfigure(void)
 	}
 
 	if (workspace_link == &server.workspaces.all) {
+#if HAVE_XWAYLAND
+		xwayland_update_workspaces();
+		xwayland_update_workarea();
+#endif
 		return;
 	}
 
@@ -623,6 +639,11 @@ workspaces_reconfigure(void)
 		workspace_link = workspace_link->next;
 		destroy_workspace(workspace);
 	}
+
+#if HAVE_XWAYLAND
+	xwayland_update_workspaces();
+	xwayland_update_workarea();
+#endif
 }
 
 void
