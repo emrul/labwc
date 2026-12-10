@@ -28,6 +28,8 @@
 #include "workspaces.h"
 
 static void desktop_atoms_init(void);
+/* The connection whose atoms desktop_atoms holds, if any */
+static xcb_connection_t *desktop_atoms_conn;
 static void set_surface(struct view *view, struct wlr_surface *surface);
 static void handle_map(struct wl_listener *listener, void *data);
 static void handle_unmap(struct wl_listener *listener, void *data);
@@ -1413,7 +1415,6 @@ static const enum desktop_atom desktop_supported[] = {
  * does nothing.
  */
 static xcb_atom_t desktop_atoms[DESKTOP_ATOM_COUNT];
-static xcb_connection_t *desktop_atoms_conn;
 
 static void
 desktop_atoms_init(void)
