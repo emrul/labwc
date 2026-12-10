@@ -58,14 +58,15 @@ for Portal.
 | Pinned commit | `3b73d47ad39433084a8642d3dc2723bbf20d6f21` (the packaging commit) |
 | Version | `0.20.4006` |
 | Tag | `portal-labwc-v0.20.4006` (annotated). Consumer trial passed on 9 December 2026 on K2 with Portal `2297645f3`: the X11 desktop window stayed below Chrome and covered the layout after 1920 → 1600 → 1920 modesets, focus and typing held, the lease on Intel RC_CCS showed no green frame with one HEVC recreation per resize, an AV1-floor round trip, and a four-session comparison against `d4f468828`. The one partly black first frame after a resize up is the compositor's own output for newly exposed area: byte-identical on DMA-BUF screencopy and on `0.20.4004` |
+| Candidate | `0.20.4007` (adds LABWC-P28), pinned commit `183bcc5f811e27c4d35310ea642e371dddcb43f0` (the packaging commit). Built and checked headless on Linbox; consumer trial pending, so not tagged and not yet the current release |
 | Consumer | `container/flake.nix` in Portal Desktop (`labwc-portal`, built against the Portal wlroots fork, `wlroots-headless` in that flake: upstream 0.20.2 plus its WLR patches; P20 and P23 rely on its swapchain internals) |
 
 The integration line is upstream `0.20.3`, then LABWC-P01..P19 in ID order, each a `cherry-pick -x`
 of its topic, then the packaging commit `78f2145735` (`0.20.4001`), then LABWC-P20..P23, the
 packaging commit `9b26204e24` (`0.20.4002`), LABWC-P24, the packaging commit `49177a0dad`
 (`0.20.4003`), LABWC-P25, the packaging commit `f73aeb88f1` (`0.20.4004`), LABWC-P26, the packaging
-commit `1e165c8613` (`0.20.4005`), LABWC-P27, and last the packaging commit `3b73d47ad3`, which sets
-labwc's meson version to `0.20.4006`. Packaging commits are kept
+commit `1e165c8613` (`0.20.4005`), LABWC-P27, the packaging commit `3b73d47ad3` (`0.20.4006`), LABWC-P28, and last the packaging commit
+`183bcc5f81`, which sets labwc's meson version to `0.20.4007`. Packaging commits are kept
 separate from the patches, as fory does. nixpkgs' version check and `labwc --version`
 then name the Portal build.
 
@@ -110,6 +111,7 @@ then name the Portal build.
 | LABWC-P25 | `fix/portal-output-buffer-rc-ccs-only` | the line below it | `7561b388c7` | `e1f231167a` | Fix for P20: the swapchain pin takes only Intel RC_CCS, the measured layout, and leaves the swapchain untouched where the renderer offers none (a lease there answers `unavailable`). Drops P20's unmeasured plain Y-tiled fallback, which would have changed rendering on Intel before Gen12. Logs the outcome once per swapchain at `WLR_INFO`. |
 | LABWC-P26 | `hook/xwayland-desktop-bottom` | the line below it | `3f08910dfa` | `2d0ae152b0` | Hook: an X11 window of type `_NET_WM_WINDOW_TYPE_DESKTOP` goes to the always-on-bottom view layer (the `ToggleAlwaysOnBottom` layer) at map and on a window-type change, is not focused or raised by its map or its activation requests, and gets no server-side decoration. Pointer input is unchanged, so desktop icons and menus still work. Before it, an output modeset raised XFCE's wallpaper window (`xfdesktop` under Xwayland) over the full-screen application and gave it keyboard focus. Upstream labwc had no desktop-type handling as of December 2026. |
 | LABWC-P27 | `fix/xwayland-desktop-cover-layout` | the line below it | `05f3dabdfc` | `ee558eeb86` | Fix for P26: an X11 desktop window covers the whole layout (the X11 root, panels included) on every layout change, configure request and re-map, with no usable-area clamp and no last placement. Before it, a desktop window mapped at a smaller mode kept that size (clamped below the panel) after the output grew, leaving black margins. |
+| LABWC-P28 | `feat/xwayland-ewmh-desktops` | the line below it | `84f7623c41` | `b198bce5a4` | Publishes labwc's workspaces on the X11 root as `_NET_NUMBER_OF_DESKTOPS`, `_NET_CURRENT_DESKTOP`, `_NET_DESKTOP_NAMES`, `_NET_DESKTOP_GEOMETRY` and `_NET_DESKTOP_VIEWPORT`, adds them to `_NET_SUPPORTED`, and gives `_NET_WORKAREA` one entry per workspace. Set when the XWM is ready, then on every workspace switch and reconfigure and on an output layout change. Client requests to change the current desktop and `_NET_WM_DESKTOP` on windows are not handled. Before it, libwnck saw no workspace and `xfdesktop` 4.18 under Xwayland never created or mapped its backdrop, leaving a black desktop. Upstream labwc master (82813b6d) and wlroots (0.20.2 and master) publish only `_NET_WORKAREA`; labwc's source says it does not report virtual desktops to XWayland. |
 
 Three earlier commits on `portal-0.20` only edited `PORTAL_PATCHES.md`. They are not patches and
 are not carried.
